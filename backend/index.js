@@ -29,7 +29,13 @@ const app = express();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 // Middleware
-app.use(cors());
+const allowedOrigins = process.env.FRONTEND_URL 
+  ? [process.env.FRONTEND_URL, 'http://localhost:5173']
+  : ['http://localhost:5173'];
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true
+}));
 app.use(express.json());
 // Serve static files from the uploads directory
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -256,8 +262,8 @@ app.post('/api/create-checkout-session', ClerkExpressRequireAuth(), async (req, 
         },
       ],
       mode: 'payment',
-      success_url: `http://localhost:5173/player/dashboard?success=true`,
-      cancel_url: `http://localhost:5173/turfs/${turfId}?canceled=true`,
+      success_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/player/dashboard?success=true`,
+      cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/turfs/${turfId}?canceled=true`,
     });
 
     res.json({ id: session.id, url: session.url });

@@ -3,6 +3,7 @@ import { Button } from '../../components/ui/Button';
 import { Save, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
+import API_BASE_URL from '../../lib/api';
 
 export function ManageTurf() {
     const { id } = useParams();
@@ -45,7 +46,7 @@ export function ManageTurf() {
                 const formData = new FormData();
                 formData.append('image', imageFile);
 
-                const uploadRes = await fetch('http://localhost:5000/api/upload', {
+                const uploadRes = await fetch(`${API_BASE_URL}/api/upload`, {
                     method: 'POST',
                     headers: {
                         Authorization: `Bearer ${token}`
@@ -69,7 +70,7 @@ export function ManageTurf() {
                 description
             };
 
-            const response = await fetch('http://localhost:5000/api/venues', {
+            const response = await fetch(`${API_BASE_URL}/api/venues`, {
                 method: 'POST', // Use POST for both for now, ON CONFLICT can be handled by backend if we add it
                 headers: {
                     'Content-Type': 'application/json',

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { type Turf } from '../../lib/data';
 import { TurfCard } from '../../components/shared/TurfCard';
 import { Search, Filter, Loader2 } from 'lucide-react';
+import API_BASE_URL from '../../lib/api';
 
 export function BrowseTurfs() {
     const [searchTerm, setSearchTerm] = useState('');
@@ -12,7 +13,7 @@ export function BrowseTurfs() {
     useEffect(() => {
         const fetchTurfs = async () => {
              try {
-                 const res = await fetch('http://localhost:5000/api/venues');
+                 const res = await fetch(`${API_BASE_URL}/api/venues`);
                  if (res.ok) {
                      const data = await res.json();
                      setTurfs(data);

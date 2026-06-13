@@ -4,6 +4,7 @@ import { useAuth, useUser } from '@clerk/clerk-react';
 import { Button } from '../../components/ui/Button';
 import { Trophy, Home, Users, ArrowLeft } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
+import API_BASE_URL from '../../lib/api';
 
 export function Onboarding() {
     const { user, isLoaded } = useUser();
@@ -28,7 +29,7 @@ export function Onboarding() {
         setIsLoading(true);
         try {
             const token = await getToken();
-            const response = await fetch('http://localhost:5000/api/user/role', {
+            const response = await fetch(`${API_BASE_URL}/api/user/role`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

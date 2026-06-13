@@ -2,6 +2,7 @@ import { useUser, useAuth } from '@clerk/clerk-react';
 import { Button } from '../../components/ui/Button';
 import { Users, Search, Plus, Trophy, Activity, Calendar } from 'lucide-react';
 import { useState, useEffect } from 'react';
+import API_BASE_URL from '../../lib/api';
 
 interface SquadMember {
     id: string;
@@ -52,7 +53,7 @@ export function ManagerDashboard() {
             const token = await getToken();
             
             // Fetch Squad
-            const resSquad = await fetch('http://localhost:5000/api/teams/squad', {
+            const resSquad = await fetch(`${API_BASE_URL}/api/teams/squad`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (resSquad.ok) {
@@ -62,7 +63,7 @@ export function ManagerDashboard() {
             }
 
             // Fetch Matches
-            const resMatches = await fetch('http://localhost:5000/api/matches', {
+            const resMatches = await fetch(`${API_BASE_URL}/api/matches`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (resMatches.ok) {
@@ -86,7 +87,7 @@ export function ManagerDashboard() {
         setIsSearching(true);
         try {
             const token = await getToken();
-            const res = await fetch(`http://localhost:5000/api/users/search?q=${searchQuery}`, {
+            const res = await fetch(`${API_BASE_URL}/api/users/search?q=${searchQuery}`, {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if(res.ok) setSearchResults(await res.json());
@@ -100,7 +101,7 @@ export function ManagerDashboard() {
     const addPlayer = async (playerId: string) => {
         try {
             const token = await getToken();
-            const res = await fetch(`http://localhost:5000/api/teams/add-player`, {
+            const res = await fetch(`${API_BASE_URL}/api/teams/add-player`, {
                 method: 'POST',
                 headers: { 
                     'Content-Type': 'application/json',
@@ -122,7 +123,7 @@ export function ManagerDashboard() {
         e.preventDefault();
         try {
             const token = await getToken();
-            const res = await fetch(`http://localhost:5000/api/matches`, {
+            const res = await fetch(`${API_BASE_URL}/api/matches`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify(matchForm)
@@ -140,7 +141,7 @@ export function ManagerDashboard() {
         e.preventDefault();
         try {
             const token = await getToken();
-            const res = await fetch(`http://localhost:5000/api/matches/events`, {
+            const res = await fetch(`${API_BASE_URL}/api/matches/events`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
                 body: JSON.stringify({

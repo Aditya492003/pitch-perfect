@@ -5,6 +5,7 @@ import { Trophy, Activity, Calendar, Clock, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { useEffect, useState } from 'react';
+import API_BASE_URL from '../../lib/api';
 
 export function PlayerDashboard() {
     const { user } = useCustomAuth();
@@ -27,13 +28,13 @@ export function PlayerDashboard() {
                  const token = await getToken();
                  
                  // Fetch Turfs (just for mapping IDs)
-                 const resTurfs = await fetch('http://localhost:5000/api/venues');
+                 const resTurfs = await fetch(`${API_BASE_URL}/api/venues`);
                  if (resTurfs.ok) {
                      setTurfs(await resTurfs.json());
                  }
                  
                  // Fetch Bookings
-                 const resBookings = await fetch('http://localhost:5000/api/bookings/player', {
+                 const resBookings = await fetch(`${API_BASE_URL}/api/bookings/player`, {
                      headers: { Authorization: `Bearer ${token}` }
                  });
                  if (resBookings.ok) {
@@ -41,7 +42,7 @@ export function PlayerDashboard() {
                  }
 
                  // Fetch Stats
-                 const resStats = await fetch('http://localhost:5000/api/stats/player', {
+                 const resStats = await fetch(`${API_BASE_URL}/api/stats/player`, {
                      headers: { Authorization: `Bearer ${token}` }
                  });
                  if (resStats.ok) {

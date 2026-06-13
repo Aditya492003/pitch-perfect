@@ -4,6 +4,7 @@ import { Plus, DollarSign, Calendar, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
+import API_BASE_URL from '../../lib/api';
 
 export function OwnerDashboard() {
     const { getToken } = useAuth();
@@ -17,7 +18,7 @@ export function OwnerDashboard() {
                 const token = await getToken();
 
                 // Fetch Turfs
-                const resTurfs = await fetch('http://localhost:5000/api/venues/owner', {
+                const resTurfs = await fetch(`${API_BASE_URL}/api/venues/owner`, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 if (resTurfs.ok) {
@@ -27,7 +28,7 @@ export function OwnerDashboard() {
                 }
 
                 // Fetch Bookings
-                const resBookings = await fetch('http://localhost:5000/api/bookings/owner', {
+                const resBookings = await fetch(`${API_BASE_URL}/api/bookings/owner`, {
                     headers: { 'Authorization': `Bearer ${token}` }
                 });
                 if (resBookings.ok) {

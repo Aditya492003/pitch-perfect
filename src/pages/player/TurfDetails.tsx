@@ -4,6 +4,7 @@ import { Button } from '../../components/ui/Button';
 import { MapPin, Star, Check, Info, Loader2 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@clerk/clerk-react';
+import API_BASE_URL from '../../lib/api';
 
 export function TurfDetails() {
     const { id } = useParams();
@@ -18,7 +19,7 @@ export function TurfDetails() {
     useEffect(() => {
         const fetchTurf = async () => {
             try {
-                const res = await fetch(`http://localhost:5000/api/venues/${id}`);
+                const res = await fetch(`${API_BASE_URL}/api/venues/${id}`);
                 if (res.ok) {
                     const data = await res.json();
                     setTurf(data);
@@ -52,7 +53,7 @@ export function TurfDetails() {
             const token = await getToken();
             
             // First save the booking
-            await fetch('http://localhost:5000/api/bookings', {
+            await fetch(`${API_BASE_URL}/api/bookings`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -67,7 +68,7 @@ export function TurfDetails() {
             });
 
             // Then create stripe checkout session
-            const response = await fetch('http://localhost:5000/api/create-checkout-session', {
+            const response = await fetch(`${API_BASE_URL}/api/create-checkout-session`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
