@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { MOCK_USERS, type User, type UserRole } from '../lib/data';
+import { type User, type UserRole } from '../lib/data';
+import { useUser, useClerk } from '@clerk/clerk-react';
 
 interface AuthContextType {
     user: User | null;
@@ -13,37 +14,40 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+    const { user: clerkUser, isSignedIn, isLoaded } = useUser();
+    const { signOut } = useClerk();
+
     const [user, setUser] = useState<User | null>(null);
 
     useEffect(() => {
-        // Check local storage for persisted session
-        const storedUser = localStorage.getItem('pitch_perfect_user');
-        if (storedUser) {
-            setUser(JSON.parse(storedUser));
+        if (isSignedIn && clerkUser) {
+            // Map Clerk user to our app's defined User structure
+            const role = (clerkUser.publicMetadata?.role as UserRole) || 'player';
+            setUser({
+                id: clerkUser.id,
+                name: clerkUser.fullName || clerkUser.username || clerkUser.firstName || 'Player',
+                email: clerkUser.primaryEmailAddress?.emailAddress || '',
+                role: role,
+                avatar: clerkUser.imageUrl,
+            });
+        } else if (isLoaded && !isSignedIn) {
+            setUser(null);
         }
-    }, []);
+    }, [isSignedIn, clerkUser, isLoaded]);
 
     const login = (email: string, role: UserRole) => {
-        // In a real app, we'd verify credentials.
-        // Here we just find a mock user or create a session.
-        const foundUser = MOCK_USERS.find(u => u.email === email && u.role === role) || MOCK_USERS.find(u => u.role === role);
-
-        if (foundUser) {
-            setUser(foundUser);
-            localStorage.setItem('pitch_perfect_user', JSON.stringify(foundUser));
-        }
+        // This is now handled by Clerk's UI out of the box.
     };
 
     const logout = () => {
-        setUser(null);
-        localStorage.removeItem('pitch_perfect_user');
+        signOut();
     };
 
     const isPlayer = user?.role === 'player';
     const isOwner = user?.role === 'owner';
 
     return (
-        <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!user, isPlayer, isOwner }}>
+        <AuthContext.Provider value={{ user, login, logout, isAuthenticated: !!isSignedIn, isPlayer, isOwner }}>
             {children}
         </AuthContext.Provider>
     );

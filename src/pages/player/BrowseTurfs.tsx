@@ -1,20 +1,39 @@
-import { useState } from 'react';
-import { MOCK_TURFS } from '../../lib/data';
+import { useState, useEffect } from 'react';
+import { type Turf } from '../../lib/data';
 import { TurfCard } from '../../components/shared/TurfCard';
-import { Search, Filter } from 'lucide-react';
+import { Search, Filter, Loader2 } from 'lucide-react';
 
 export function BrowseTurfs() {
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedSport, setSelectedSport] = useState<string | null>(null);
+    const [turfs, setTurfs] = useState<Turf[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
 
-    const filteredTurfs = MOCK_TURFS.filter(turf => {
+    useEffect(() => {
+        const fetchTurfs = async () => {
+             try {
+                 const res = await fetch('http://localhost:5000/api/venues');
+                 if (res.ok) {
+                     const data = await res.json();
+                     setTurfs(data);
+                 }
+             } catch (error) {
+                 console.error("Failed to load venues:", error);
+             } finally {
+                 setIsLoading(false);
+             }
+        };
+        fetchTurfs();
+    }, []);
+
+    const filteredTurfs = turfs.filter(turf => {
         const matchesSearch = turf.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             turf.location.toLowerCase().includes(searchTerm.toLowerCase());
         const matchesSport = selectedSport ? turf.sports.includes(selectedSport) : true;
         return matchesSearch && matchesSport;
     });
 
-    const uniqueSports = Array.from(new Set(MOCK_TURFS.flatMap(t => t.sports)));
+    const uniqueSports = Array.from(new Set(turfs.flatMap(t => t.sports)));
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -57,7 +76,11 @@ export function BrowseTurfs() {
             </div>
 
             {/* Grid */}
-            {filteredTurfs.length > 0 ? (
+            {isLoading ? (
+                <div className="flex justify-center items-center py-20 text-primary">
+                    <Loader2 className="h-12 w-12 animate-spin" />
+                </div>
+            ) : filteredTurfs.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                     {filteredTurfs.map(turf => (
                         <TurfCard key={turf.id} turf={turf} />

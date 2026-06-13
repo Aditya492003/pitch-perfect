@@ -2,8 +2,19 @@ import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Calendar, Users, Activity } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useUser } from '@clerk/clerk-react';
+import { Navigate } from 'react-router-dom';
 
 export function Landing() {
+    const { isLoaded, isSignedIn, user } = useUser();
+
+    if (isLoaded && isSignedIn) {
+        const role = user.publicMetadata?.role as string;
+        if (role === 'owner') return <Navigate to="/owner/dashboard" replace />;
+        if (role === 'player') return <Navigate to="/player/dashboard" replace />;
+        return <Navigate to="/onboarding" replace />;
+    }
+
     return (
         <div className="space-y-20 pb-20">
             {/* Hero Section */}

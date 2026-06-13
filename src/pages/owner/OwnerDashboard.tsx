@@ -1,13 +1,51 @@
-import { MOCK_TURFS, MOCK_BOOKINGS } from '../../lib/data';
+import { type Turf, type Booking } from '../../lib/data';
 import { Button } from '../../components/ui/Button';
 import { Plus, DollarSign, Calendar, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 
 export function OwnerDashboard() {
-    // Mock calculations
-    const totalRevenue = MOCK_BOOKINGS.filter(b => b.status === 'confirmed').reduce((acc, curr) => acc + curr.price, 0);
-    const activeBookings = MOCK_BOOKINGS.length;
-    const totalTurfs = MOCK_TURFS.filter(t => t.ownerId === 'u2').length; // Assuming current user is u2
+    const { getToken } = useAuth();
+    const [turfs, setTurfs] = useState<Turf[]>([]);
+    const [myBookings, setMyBookings] = useState<Booking[]>([]);
+    const [fetchError, setFetchError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const fetchDashboardData = async () => {
+            try {
+                const token = await getToken();
+
+                // Fetch Turfs
+                const resTurfs = await fetch('http://localhost:5000/api/venues/owner', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (resTurfs.ok) {
+                    setTurfs(await resTurfs.json());
+                } else {
+                    setFetchError(`HTTP ${resTurfs.status}: ${await resTurfs.text()}`);
+                }
+
+                // Fetch Bookings
+                const resBookings = await fetch('http://localhost:5000/api/bookings/owner', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (resBookings.ok) {
+                    setMyBookings(await resBookings.json());
+                }
+            } catch (error: any) {
+                console.error("Error fetching dashboard data:", error);
+                setFetchError(error.message);
+            }
+        };
+        fetchDashboardData();
+    }, [getToken]);
+    // Calculate Analytics
+    const totalTurfs = turfs.length;
+    const activeBookings = myBookings.filter(b => b.status !== 'cancelled').length;
+
+    // Revenue logic
+    const totalRevenue = myBookings.reduce((sum, b) => sum + (b.price || 0), 0);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -62,11 +100,55 @@ export function OwnerDashboard() {
                 </div>
             </div>
 
+            {/* Recent Bookings List */}
+            <div className="space-y-6">
+                <h2 className="text-xl font-bold text-white">Recent Bookings</h2>
+                {myBookings.length === 0 ? (
+                    <div className="p-8 text-center bg-dark-lighter border border-white/5 rounded-xl text-gray-500">
+                        No bookings yet. They will appear here once players start booking!
+                    </div>
+                ) : (
+                    <div className="bg-dark-lighter border border-white/5 rounded-xl overflow-hidden">
+                        <table className="w-full text-left text-sm text-gray-400">
+                            <thead className="bg-white/5 text-gray-300">
+                                <tr>
+                                    <th className="px-6 py-4 font-medium">Turf</th>
+                                    <th className="px-6 py-4 font-medium">Date</th>
+                                    <th className="px-6 py-4 font-medium">Time Slot</th>
+                                    <th className="px-6 py-4 font-medium">Revenue</th>
+                                    <th className="px-6 py-4 font-medium">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5">
+                                {myBookings.slice(0, 10).map((booking) => (
+                                    <tr key={booking.id} className="hover:bg-white/5 transition-colors">
+                                        <td className="px-6 py-4 font-medium text-white">{booking.turfName || 'Unknown Turf'}</td>
+                                        <td className="px-6 py-4">{booking.date}</td>
+                                        <td className="px-6 py-4">{booking.timeSlot}</td>
+                                        <td className="px-6 py-4 text-green-400 font-medium">₹{booking.price}</td>
+                                        <td className="px-6 py-4">
+                                            <span className="px-2 py-1 text-xs font-medium rounded-md bg-green-500/20 text-green-400 capitalize">
+                                                {booking.status}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </div>
+
             {/* Turfs List */}
             <div className="space-y-6">
                 <h2 className="text-xl font-bold text-white">My Venues</h2>
+                {fetchError && (
+                    <div className="p-4 bg-red-500/20 border border-red-500 text-red-100 rounded-lg">
+                        Failed to load venues. Error: {fetchError}
+                    </div>
+                )}
                 <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {MOCK_TURFS.filter(t => t.ownerId === 'u2').map(turf => (
+                    {turfs.map(turf => (
                         <div key={turf.id} className="group relative bg-dark-lighter rounded-xl border border-white/10 overflow-hidden hover:border-primary/50 transition-colors">
                             <div className="aspect-video relative">
                                 <img src={turf.image} alt={turf.name} className="w-full h-full object-cover" />

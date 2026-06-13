@@ -1,18 +1,13 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { Button } from '../ui/Button';
-import { Menu, X, Trophy, LogOut } from 'lucide-react';
+import { Menu, X, Trophy } from 'lucide-react';
 import { useState } from 'react';
+import { SignedIn, SignedOut, UserButton } from '@clerk/clerk-react';
 
 export function Navbar() {
-    const { user, logout, isAuthenticated, isOwner } = useAuth();
-    const navigate = useNavigate();
+    const { isOwner } = useAuth();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-
-    const handleLogout = () => {
-        logout();
-        navigate('/');
-    };
 
     return (
         <nav className="border-b border-white/10 bg-dark/80 backdrop-blur-md sticky top-0 z-50">
@@ -34,21 +29,15 @@ export function Navbar() {
                         About
                     </Link>
 
-                    {isAuthenticated ? (
+                    <SignedIn>
                         <div className="flex items-center space-x-4">
                             <Link to={isOwner ? "/owner/dashboard" : "/player/dashboard"}>
-                                <Button variant="ghost" className="flex items-center space-x-2">
-                                    {user?.avatar && (
-                                        <img src={user.avatar} alt={user.name} className="h-6 w-6 rounded-full border border-primary" />
-                                    )}
-                                    <span>{user?.name}</span>
-                                </Button>
+                                <Button variant="ghost">Dashboard</Button>
                             </Link>
-                            <Button variant="outline" size="sm" onClick={handleLogout}>
-                                <LogOut className="h-4 w-4" />
-                            </Button>
+                            <UserButton afterSignOutUrl="/" />
                         </div>
-                    ) : (
+                    </SignedIn>
+                    <SignedOut>
                         <div className="flex items-center space-x-4">
                             <Link to="/login">
                                 <Button variant="ghost">Login</Button>
@@ -57,7 +46,7 @@ export function Navbar() {
                                 <Button>Sign Up</Button>
                             </Link>
                         </div>
-                    )}
+                    </SignedOut>
                 </div>
 
                 {/* Mobile Menu Toggle */}
@@ -74,25 +63,22 @@ export function Navbar() {
                     <Link to="/turfs" className="block text-gray-300 hover:text-primary" onClick={() => setIsMenuOpen(false)}>
                         Find Turfs
                     </Link>
-                    {isAuthenticated ? (
-                        <>
-                            <Link
-                                to={isOwner ? "/owner/dashboard" : "/player/dashboard"}
-                                className="block text-gray-300 hover:text-primary"
-                                onClick={() => setIsMenuOpen(false)}
-                            >
-                                Dashboard
-                            </Link>
-                            <button onClick={() => { handleLogout(); setIsMenuOpen(false); }} className="block text-red-400">
-                                Logout
-                            </button>
-                        </>
-                    ) : (
-                        <>
-                            <Link to="/login" className="block text-gray-300" onClick={() => setIsMenuOpen(false)}>Login</Link>
-                            <Link to="/signup" className="block text-primary" onClick={() => setIsMenuOpen(false)}>Sign Up</Link>
-                        </>
-                    )}
+                    <SignedIn>
+                        <Link
+                            to={isOwner ? "/owner/dashboard" : "/player/dashboard"}
+                            className="block text-gray-300 hover:text-primary"
+                            onClick={() => setIsMenuOpen(false)}
+                        >
+                            Dashboard
+                        </Link>
+                        <div className="pt-2">
+                            <UserButton afterSignOutUrl="/" />
+                        </div>
+                    </SignedIn>
+                    <SignedOut>
+                        <Link to="/login" className="block text-gray-300" onClick={() => setIsMenuOpen(false)}>Login</Link>
+                        <Link to="/signup" className="block text-primary" onClick={() => setIsMenuOpen(false)}>Sign Up</Link>
+                    </SignedOut>
                 </div>
             )}
         </nav>

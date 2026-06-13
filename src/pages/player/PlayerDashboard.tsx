@@ -1,21 +1,68 @@
-import { useAuth } from '../../context/AuthContext';
-import { MOCK_STATS, MOCK_BOOKINGS, MOCK_TURFS } from '../../lib/data';
-import { Trophy, Activity, Calendar, Clock } from 'lucide-react';
+import { useAuth as useCustomAuth } from '../../context/AuthContext';
+import { useAuth as useClerkAuth } from '@clerk/clerk-react';
+import { type Turf, type Booking } from '../../lib/data';
+import { Trophy, Activity, Calendar, Clock, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
+import { useEffect, useState } from 'react';
 
 export function PlayerDashboard() {
-    const { user } = useAuth();
+    const { user } = useCustomAuth();
+    const { getToken } = useClerkAuth();
+    const [turfs, setTurfs] = useState<Turf[]>([]);
+    const [myBookings, setMyBookings] = useState<Booking[]>([]);
+    const [stats, setStats] = useState({
+        teamName: '',
+        matchesPlayed: 0,
+        goals: 0,
+        assists: 0,
+        saves: 0,
+        wins: 0,
+        winRate: 0
+    });
 
-    // Filter bookings for current user
-    const myBookings = MOCK_BOOKINGS.filter(b => b.userId === user?.id);
+    useEffect(() => {
+        const fetchData = async () => {
+             try {
+                 const token = await getToken();
+                 
+                 // Fetch Turfs (just for mapping IDs)
+                 const resTurfs = await fetch('http://localhost:5000/api/venues');
+                 if (resTurfs.ok) {
+                     setTurfs(await resTurfs.json());
+                 }
+                 
+                 // Fetch Bookings
+                 const resBookings = await fetch('http://localhost:5000/api/bookings/player', {
+                     headers: { Authorization: `Bearer ${token}` }
+                 });
+                 if (resBookings.ok) {
+                     setMyBookings(await resBookings.json());
+                 }
+
+                 // Fetch Stats
+                 const resStats = await fetch('http://localhost:5000/api/stats/player', {
+                     headers: { Authorization: `Bearer ${token}` }
+                 });
+                 if (resStats.ok) {
+                     setStats(await resStats.json());
+                 }
+             } catch (error) {
+                 console.error("Failed to load dashboard data:", error);
+             }
+        };
+        fetchData();
+    }, [getToken]);
+
+    // Stats fetched from backend
+
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
             {/* Welcome Header */}
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-3xl font-bold text-white">Hey, {user?.name.split(' ')[0]} 👋</h1>
+                    <h1 className="text-3xl font-bold text-white">Hey, {user?.name?.split(' ')[0]} {stats.teamName ? `(${stats.teamName})` : ''} 👋</h1>
                     <p className="text-gray-400">Ready to dominate the field?</p>
                 </div>
                 <Link to="/turfs">
@@ -25,10 +72,10 @@ export function PlayerDashboard() {
 
             {/* Stats Grid */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <StatCard icon={<Activity className="text-primary" />} value={MOCK_STATS.matchesPlayed} label="Matches Played" />
-                <StatCard icon={<Trophy className="text-secondary" />} value={MOCK_STATS.goalsScored} label="Goals Scored" />
-                <StatCard icon={<Trophy className="text-yellow-500" />} value={MOCK_STATS.manOfTheMatch} label="Man of Match" />
-                <StatCard icon={<Activity className="text-accent" />} value={`${MOCK_STATS.winRate}%`} label="Win Rate" />
+                <StatCard icon={<Activity className="text-primary" />} value={stats.matchesPlayed} label="Matches Played" />
+                <StatCard icon={<Trophy className="text-secondary" />} value={stats.goals} label="Goals" />
+                <StatCard icon={<Trophy className="text-yellow-500" />} value={stats.assists > stats.saves ? stats.assists : stats.saves} label="Assists / Saves" />
+                <StatCard icon={<Activity className="text-accent" />} value={`${stats.winRate}%`} label="Win Rate" />
             </div>
 
             {/* Recent Activity / Bookings */}
@@ -42,7 +89,7 @@ export function PlayerDashboard() {
                     <div className="space-y-4">
                         {myBookings.length > 0 ? (
                             myBookings.map(booking => {
-                                const turf = MOCK_TURFS.find(t => t.id === booking.turfId);
+                                const turf = turfs.find(t => t.id === booking.turfId);
                                 return (
                                     <div key={booking.id} className="flex flex-col md:flex-row items-start md:items-center justify-between p-4 rounded-xl bg-dark-lighter border border-white/5 hover:border-primary/30 transition-colors gap-4">
 
@@ -101,5 +148,3 @@ function StatCard({ icon, value, label }: { icon: React.ReactNode, value: string
         </div>
     );
 }
-
-import { Users } from 'lucide-react';

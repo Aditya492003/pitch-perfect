@@ -1,18 +1,40 @@
-import { useParams, useNavigate } from 'react-router-dom';
-import { MOCK_TURFS } from '../../lib/data';
+import { useParams } from 'react-router-dom';
+import { type Turf } from '../../lib/data';
 import { Button } from '../../components/ui/Button';
-import { MapPin, Star, Check, Info } from 'lucide-react';
-import { useState } from 'react';
-import { PaymentModal } from '../../components/shared/PaymentModal';
+import { MapPin, Star, Check, Info, Loader2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useAuth } from '@clerk/clerk-react';
 
 export function TurfDetails() {
     const { id } = useParams();
-    const navigate = useNavigate();
-    const turf = MOCK_TURFS.find(t => t.id === id);
+    const { getToken } = useAuth();
+    const [turf, setTurf] = useState<Turf | null>(null);
+    const [isFetchingTurf, setIsFetchingTurf] = useState(true);
 
     const [selectedDate, setSelectedDate] = useState<string>('');
     const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
-    const [isPaymentOpen, setIsPaymentOpen] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
+
+    useEffect(() => {
+        const fetchTurf = async () => {
+            try {
+                const res = await fetch(`http://localhost:5000/api/venues/${id}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    setTurf(data);
+                }
+            } catch (error) {
+                console.error("Failed to load turf details:", error);
+            } finally {
+                setIsFetchingTurf(false);
+            }
+        };
+        fetchTurf();
+    }, [id]);
+
+    if (isFetchingTurf) {
+        return <div className="flex justify-center py-20"><Loader2 className="h-10 w-10 animate-spin text-primary" /></div>;
+    }
 
     if (!turf) {
         return <div className="text-center py-20">Turf not found</div>;
@@ -23,9 +45,56 @@ export function TurfDetails() {
         '18:00 - 19:00', '19:00 - 20:00', '20:00 - 21:00'
     ];
 
-    const handleBooking = () => {
-        setIsPaymentOpen(false);
-        navigate('/player/dashboard');
+    const handleBooking = async () => {
+        if (!turf) return;
+        setIsLoading(true);
+        try {
+            const token = await getToken();
+            
+            // First save the booking
+            await fetch('http://localhost:5000/api/bookings', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    turfId: id,
+                    date: selectedDate,
+                    timeSlot: selectedSlot,
+                    price: turf.pricePerHour
+                })
+            });
+
+            // Then create stripe checkout session
+            const response = await fetch('http://localhost:5000/api/create-checkout-session', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    turfId: id,
+                    turfName: turf.name,
+                    price: turf.pricePerHour,
+                    slotDate: selectedDate,
+                    slotTime: selectedSlot
+                })
+            });
+
+            const session = await response.json();
+            
+            if (session.url) {
+                window.location.href = session.url;
+            } else {
+                throw new Error('No checkout URL returned from backend');
+            }
+        } catch (error) {
+            console.error('Error in checkout:', error);
+            alert("Failed to initiate checkout. Please try again.");
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (
@@ -107,21 +176,14 @@ export function TurfDetails() {
                         <Button
                             className="w-full"
                             size="lg"
-                            disabled={!selectedDate || !selectedSlot}
-                            onClick={() => setIsPaymentOpen(true)}
+                            disabled={!selectedDate || !selectedSlot || isLoading}
+                            onClick={handleBooking}
                         >
-                            Proceed to Pay
+                            {isLoading ? 'Processing...' : 'Proceed to Pay with Stripe'}
                         </Button>
                     </div>
                 </div>
             </div>
-
-            <PaymentModal
-                isOpen={isPaymentOpen}
-                onClose={() => setIsPaymentOpen(false)}
-                onConfirm={handleBooking}
-                amount={turf.pricePerHour}
-            />
         </div>
     );
 }
