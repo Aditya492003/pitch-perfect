@@ -323,6 +323,7 @@ app.post('/api/bookings', ClerkExpressRequireAuth(), async (req, res) => {
 // GET Bookings for Player
 app.get('/api/bookings/player', ClerkExpressRequireAuth(), async (req, res) => {
   try {
+    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const userId = req.auth.userId;
     const bookings = await sql`
       SELECT b.id, b.turf_id as "turfId", b.user_id as "userId", b.date, b.time_slot as "timeSlot", b.status, b.price
@@ -333,7 +334,7 @@ app.get('/api/bookings/player', ClerkExpressRequireAuth(), async (req, res) => {
     res.json(bookings);
   } catch (error) {
     console.error('Error fetching player bookings:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: error.message || 'Internal server error' });
   }
 });
 
@@ -556,9 +557,21 @@ app.post('/api/matches/events', ClerkExpressRequireAuth(), async (req, res) => {
 // GET Fetch Player Dynamic Stats
 app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
   try {
+    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const userId = req.auth.userId;
     const userResult = await sql`SELECT id, first_name as "firstName" FROM users WHERE id = ${userId}`;
-    if (userResult.length === 0) return res.status(404).json({ error: 'User not found' });
+    if (userResult.length === 0) {
+      // Default stats for new user before profile/stats creation
+      return res.json({
+        teamName: null,
+        matchesPlayed: 0,
+        goals: 0,
+        assists: 0,
+        saves: 0,
+        wins: 0,
+        winRate: 0
+      });
+    }
 
     // Identify which team the player belongs to (if any)
     const teamResult = await sql`
@@ -585,9 +598,6 @@ app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
       if (stat.event_type === 'save') saves = parseInt(stat.count);
     });
 
-    // Count matches played by checking distinct matches they have events in,
-    // or just count Total matches of their team if they are in a team.
-    // The prompt: 'Matches played = total matches'. We will get team's total matches.
     let matchesPlayed = 0;
     let wins = 0;
     let winRate = 0;
@@ -621,7 +631,7 @@ app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
 
   } catch (error) {
     console.error('Error fetching player stats:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: error.message || 'Internal server error' });
   }
 });
 
