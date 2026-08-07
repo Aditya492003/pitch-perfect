@@ -40,19 +40,19 @@ const upload = multer({ storage: storage });
 const app = express();
 const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
-// Middleware
-const corsOptions = {
-  origin: function (origin, callback) {
-    // Allow all origins (including Vercel preview URLs)
-    callback(null, true);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-requested-with'],
-};
-app.use(cors(corsOptions));
-// Handle preflight OPTIONS requests explicitly
-app.options('*', cors(corsOptions));
+// Bulletproof CORS Middleware for Vercel Serverless
+app.use((req, res, next) => {
+  const origin = req.headers.origin || '*';
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-requested-with, X-Requested-With');
+  
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+  next();
+});
 app.use(express.json());
 // Serve static files from the uploads directory
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
