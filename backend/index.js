@@ -2,10 +2,18 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 const { ClerkExpressRequireAuth, clerkClient } = require('@clerk/clerk-sdk-node');
-const { neon } = require('@neondatabase/serverless');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+
+const connectDB = require('./db');
+const User = require('./models/User');
+const Venue = require('./models/Venue');
+const Booking = require('./models/Booking');
+const Team = require('./models/Team');
+const TeamMember = require('./models/TeamMember');
+const Match = require('./models/Match');
+const MatchEvent = require('./models/MatchEvent');
 
 // Ensure uploads directory exists
 const uploadsDir = process.env.VERCEL ? path.join('/tmp', 'uploads') : path.join(__dirname, 'uploads');
@@ -49,120 +57,15 @@ app.use(express.json());
 // Serve static files from the uploads directory
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-// Initialize Neon DB connection
-const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
-
-// Database Auto-Migration Helper
-let isDbInitialized = false;
-let dbInitPromise = null;
-
-async function ensureDbInitialized() {
-  if (isDbInitialized || !sql) return;
-  if (dbInitPromise) return dbInitPromise;
-
-  dbInitPromise = (async () => {
-    try {
-      console.log('Ensuring database schema exists...');
-      await sql`
-        CREATE TABLE IF NOT EXISTS users (
-          id VARCHAR(255) PRIMARY KEY,
-          email VARCHAR(255) NOT NULL,
-          first_name VARCHAR(255),
-          last_name VARCHAR(255),
-          role VARCHAR(50) NOT NULL DEFAULT 'player',
-          avatar TEXT,
-          position VARCHAR(50),
-          bio TEXT,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-
-      await sql`
-        CREATE TABLE IF NOT EXISTS venues (
-          id VARCHAR(255) PRIMARY KEY,
-          name VARCHAR(255) NOT NULL,
-          location VARCHAR(255) NOT NULL,
-          sports TEXT[] NOT NULL DEFAULT '{}',
-          price_per_hour INTEGER NOT NULL DEFAULT 0,
-          rating NUMERIC(3,2) DEFAULT 0,
-          image TEXT DEFAULT '',
-          owner_id VARCHAR(255) REFERENCES users(id),
-          amenities TEXT[] DEFAULT '{}',
-          description TEXT DEFAULT '',
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-
-      await sql`
-        CREATE TABLE IF NOT EXISTS bookings (
-          id VARCHAR(255) PRIMARY KEY,
-          turf_id VARCHAR(255) REFERENCES venues(id),
-          user_id VARCHAR(255) REFERENCES users(id),
-          date VARCHAR(50) NOT NULL,
-          time_slot VARCHAR(50) NOT NULL,
-          status VARCHAR(50) DEFAULT 'confirmed',
-          price INTEGER NOT NULL DEFAULT 0,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-
-      await sql`
-        CREATE TABLE IF NOT EXISTS teams (
-          id VARCHAR(255) PRIMARY KEY,
-          name VARCHAR(255) NOT NULL,
-          manager_id VARCHAR(255) REFERENCES users(id),
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-
-      await sql`
-        CREATE TABLE IF NOT EXISTS team_members (
-          team_id VARCHAR(255) REFERENCES teams(id),
-          user_id VARCHAR(255) REFERENCES users(id),
-          joined_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-          PRIMARY KEY (team_id, user_id)
-        )
-      `;
-
-      await sql`
-        CREATE TABLE IF NOT EXISTS matches (
-          id VARCHAR(255) PRIMARY KEY,
-          team_id VARCHAR(255) REFERENCES teams(id),
-          opponent VARCHAR(255) NOT NULL,
-          result VARCHAR(50),
-          date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-
-      await sql`
-        CREATE TABLE IF NOT EXISTS match_events (
-          id VARCHAR(255) PRIMARY KEY,
-          match_id VARCHAR(255) REFERENCES matches(id),
-          player_id VARCHAR(255) REFERENCES users(id),
-          event_type VARCHAR(50) NOT NULL,
-          minute INTEGER,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-        )
-      `;
-
-      isDbInitialized = true;
-      console.log('Database schema verified/initialized successfully!');
-    } catch (err) {
-      console.error('Error auto-initializing database schema:', err);
-    } finally {
-      dbInitPromise = null;
-    }
-  })();
-
-  return dbInitPromise;
-}
-
-// Auto-initialize DB on requests
+// Connect to MongoDB on every request
 app.use(async (req, res, next) => {
-  if (!isDbInitialized && sql) {
-    await ensureDbInitialized();
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error('Failed to connect to MongoDB:', err);
+    res.status(500).json({ error: 'Database connection failed: ' + err.message });
   }
-  next();
 });
 
 // Public Route (No auth required)
@@ -192,14 +95,12 @@ app.get('/api/protected', ClerkExpressRequireAuth(), (req, res) => {
   });
 });
 
-// Example DB Route: Get all venues
+// ================= VENUES =================
+
+// Get all venues
 app.get('/api/venues', async (req, res) => {
   try {
-    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
-    const venues = await sql`SELECT 
-      id, name, location, sports, price_per_hour as "pricePerHour", 
-      rating, image, owner_id as "ownerId", amenities, description 
-    FROM venues ORDER BY created_at DESC`;
+    const venues = await Venue.find({}).sort({ createdAt: -1 });
     res.json(venues);
   } catch (error) {
     console.error('Error fetching venues:', error);
@@ -210,15 +111,10 @@ app.get('/api/venues', async (req, res) => {
 // GET venues by owner
 app.get('/api/venues/owner', ClerkExpressRequireAuth(), async (req, res) => {
   try {
-    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const ownerId = req.auth.userId;
     console.log("Fetching venues for owner:", ownerId);
     
-    const venues = await sql`SELECT 
-      id, name, location, sports, price_per_hour as "pricePerHour",
-      rating, image, owner_id as "ownerId", amenities, description
-    FROM venues WHERE owner_id = ${ownerId} ORDER BY created_at DESC`;
-    
+    const venues = await Venue.find({ ownerId }).sort({ createdAt: -1 });
     console.log("Returned venues:", venues.length);
     res.json(venues);
   } catch (error) {
@@ -231,20 +127,15 @@ app.get('/api/venues/owner', ClerkExpressRequireAuth(), async (req, res) => {
 app.get('/api/venues/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    const venue = await Venue.findOne({ id });
     
-    const venues = await sql`SELECT 
-      id, name, location, sports, price_per_hour as "pricePerHour",
-      rating, image, owner_id as "ownerId", amenities, description
-    FROM venues WHERE id = ${id}`;
-    
-    if (venues.length === 0) return res.status(404).json({ error: 'Venue not found' });
-    res.json(venues[0]);
+    if (!venue) return res.status(404).json({ error: 'Venue not found' });
+    res.json(venue);
   } catch (error) {
     console.error('Error fetching venue:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
-
 
 // POST new venue
 app.post('/api/venues', ClerkExpressRequireAuth(), async (req, res) => {
@@ -252,18 +143,26 @@ app.post('/api/venues', ClerkExpressRequireAuth(), async (req, res) => {
     const { id, name, location, sports, pricePerHour, image, amenities, description } = req.body;
     const ownerId = req.auth.userId;
 
-    await sql`
-      INSERT INTO venues (id, name, location, sports, price_per_hour, image, owner_id, amenities, description)
-      VALUES (${id}, ${name}, ${location}, ${sports || []}, ${pricePerHour}, ${image || ''}, ${ownerId}, ${amenities || []}, ${description || ''})
-    `;
-    res.json({ success: true, id });
+    const venue = await Venue.create({
+      id,
+      name,
+      location,
+      sports: sports || [],
+      pricePerHour,
+      image: image || '',
+      ownerId,
+      amenities: amenities || [],
+      description: description || ''
+    });
+
+    res.json({ success: true, id: venue.id });
   } catch (error) {
     console.error('Error creating venue:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
 
-// Global Error Handler for Clerk
+// User role & profile assignment
 app.post('/api/user/role', ClerkExpressRequireAuth(), async (req, res) => {
   try {
     const { role, position, bio, teamName } = req.body;
@@ -278,27 +177,33 @@ app.post('/api/user/role', ClerkExpressRequireAuth(), async (req, res) => {
       publicMetadata: { role }
     });
 
-    // Create or update user in Neon DB
+    // Fetch user details from Clerk
     const user = await clerkClient.users.getUser(userId);
     const email = user.emailAddresses[0]?.emailAddress || '';
     const firstName = user.firstName || '';
     const lastName = user.lastName || '';
 
-    await sql`
-      INSERT INTO users (id, email, first_name, last_name, role, position, bio)
-      VALUES (${userId}, ${email}, ${firstName}, ${lastName}, ${role}, ${position || null}, ${bio || null})
-      ON CONFLICT (id) DO UPDATE SET 
-        role = EXCLUDED.role,
-        position = EXCLUDED.position,
-        bio = EXCLUDED.bio
-    `;
+    // Create or update user in MongoDB
+    await User.findOneAndUpdate(
+      { _id: userId },
+      {
+        email,
+        firstName,
+        lastName,
+        role,
+        position: position || '',
+        bio: bio || ''
+      },
+      { upsert: true, new: true }
+    );
 
     if (role === 'manager' && teamName) {
       const teamId = 'team_' + Date.now();
-      await sql`
-        INSERT INTO teams (id, name, manager_id)
-        VALUES (${teamId}, ${teamName}, ${userId})
-      `;
+      await Team.create({
+        id: teamId,
+        name: teamName,
+        managerId: userId
+      });
     }
 
     res.json({ success: true, role });
@@ -317,10 +222,16 @@ app.post('/api/bookings', ClerkExpressRequireAuth(), async (req, res) => {
     const userId = req.auth.userId;
     const bookingId = 'b_' + Date.now();
 
-    await sql`
-      INSERT INTO bookings (id, turf_id, user_id, date, time_slot, status, price)
-      VALUES (${bookingId}, ${turfId}, ${userId}, ${date}, ${timeSlot}, 'confirmed', ${price})
-    `;
+    await Booking.create({
+      id: bookingId,
+      turfId,
+      userId,
+      date,
+      timeSlot,
+      status: 'confirmed',
+      price
+    });
+
     res.json({ success: true, bookingId });
   } catch (error) {
     console.error('Error creating booking:', error);
@@ -331,14 +242,8 @@ app.post('/api/bookings', ClerkExpressRequireAuth(), async (req, res) => {
 // GET Bookings for Player
 app.get('/api/bookings/player', ClerkExpressRequireAuth(), async (req, res) => {
   try {
-    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const userId = req.auth.userId;
-    const bookings = await sql`
-      SELECT b.id, b.turf_id as "turfId", b.user_id as "userId", b.date, b.time_slot as "timeSlot", b.status, b.price
-      FROM bookings b
-      WHERE b.user_id = ${userId}
-      ORDER BY b.created_at DESC
-    `;
+    const bookings = await Booking.find({ userId }).sort({ createdAt: -1 });
     res.json(bookings);
   } catch (error) {
     console.error('Error fetching player bookings:', error);
@@ -349,17 +254,27 @@ app.get('/api/bookings/player', ClerkExpressRequireAuth(), async (req, res) => {
 // GET Bookings for Owner
 app.get('/api/bookings/owner', ClerkExpressRequireAuth(), async (req, res) => {
   try {
-    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const ownerId = req.auth.userId;
-    // Join bookings with venues to only get bookings for venues owned by this owner
-    const bookings = await sql`
-      SELECT b.id, b.turf_id as "turfId", b.user_id as "userId", b.date, b.time_slot as "timeSlot", b.status, b.price, v.name as "turfName"
-      FROM bookings b
-      JOIN venues v ON b.turf_id = v.id
-      WHERE v.owner_id = ${ownerId}
-      ORDER BY b.created_at DESC
-    `;
-    res.json(bookings);
+    // Find all venues owned by this user
+    const ownerVenues = await Venue.find({ ownerId });
+    const venueMap = new Map();
+    ownerVenues.forEach(v => venueMap.set(v.id, v.name));
+
+    const turfIds = Array.from(venueMap.keys());
+    const bookings = await Booking.find({ turfId: { $in: turfIds } }).sort({ createdAt: -1 });
+
+    const result = bookings.map(b => ({
+      id: b.id,
+      turfId: b.turfId,
+      userId: b.userId,
+      date: b.date,
+      timeSlot: b.timeSlot,
+      status: b.status,
+      price: b.price,
+      turfName: venueMap.get(b.turfId) || 'Unknown Turf'
+    }));
+
+    res.json(result);
   } catch (error) {
     console.error('Error fetching owner bookings:', error);
     res.status(500).json({ error: error.message || 'Internal server error' });
@@ -404,20 +319,27 @@ app.post('/api/create-checkout-session', ClerkExpressRequireAuth(), async (req, 
 app.get('/api/teams/squad', ClerkExpressRequireAuth(), async (req, res) => {
   try {
     const managerId = req.auth.userId;
-    // Find manager's team
-    const teams = await sql`SELECT id, name FROM teams WHERE manager_id = ${managerId}`;
-    if (teams.length === 0) return res.status(404).json({ error: 'Team not found' });
-    const teamId = teams[0].id;
+    const team = await Team.findOne({ managerId });
+    if (!team) return res.status(404).json({ error: 'Team not found' });
 
-    // Fetch players in that team
-    const squad = await sql`
-      SELECT u.id, u.first_name as "firstName", u.last_name as "lastName", u.position, tm.joined_at as "joinedAt"
-      FROM team_members tm
-      JOIN users u ON tm.user_id = u.id
-      WHERE tm.team_id = ${teamId}
-      ORDER BY tm.joined_at DESC
-    `;
-    res.json({ team: teams[0], squad });
+    const teamMembers = await TeamMember.find({ teamId: team.id }).sort({ joinedAt: -1 });
+    const userIds = teamMembers.map(tm => tm.userId);
+    const users = await User.find({ _id: { $in: userIds } });
+    const userMap = new Map();
+    users.forEach(u => userMap.set(u._id, u));
+
+    const squad = teamMembers.map(tm => {
+      const u = userMap.get(tm.userId) || {};
+      return {
+        id: tm.userId,
+        firstName: u.firstName || '',
+        lastName: u.lastName || '',
+        position: u.position || '',
+        joinedAt: tm.joinedAt
+      };
+    });
+
+    res.json({ team, squad });
   } catch (error) {
     console.error('Error fetching squad:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -430,15 +352,25 @@ app.get('/api/users/search', ClerkExpressRequireAuth(), async (req, res) => {
     const query = req.query.q || '';
     if (!query) return res.json([]);
     
-    // Search by first name or last name
-    const searchPattern = `%${query}%`;
-    const users = await sql`
-      SELECT id, first_name as "firstName", last_name as "lastName", position, email
-      FROM users
-      WHERE role = 'player' AND (first_name ILIKE ${searchPattern} OR last_name ILIKE ${searchPattern} OR email ILIKE ${searchPattern})
-      LIMIT 10
-    `;
-    res.json(users);
+    const searchRegex = new RegExp(query, 'i');
+    const users = await User.find({
+      role: 'player',
+      $or: [
+        { firstName: searchRegex },
+        { lastName: searchRegex },
+        { email: searchRegex }
+      ]
+    }).limit(10);
+
+    const result = users.map(u => ({
+      id: u._id,
+      firstName: u.firstName,
+      lastName: u.lastName,
+      position: u.position,
+      email: u.email
+    }));
+
+    res.json(result);
   } catch (error) {
     console.error('Error searching players:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -451,15 +383,15 @@ app.post('/api/teams/add-player', ClerkExpressRequireAuth(), async (req, res) =>
     const managerId = req.auth.userId;
     const { playerId } = req.body;
 
-    const teams = await sql`SELECT id FROM teams WHERE manager_id = ${managerId}`;
-    if (teams.length === 0) return res.status(404).json({ error: 'Team not found' });
-    const teamId = teams[0].id;
+    const team = await Team.findOne({ managerId });
+    if (!team) return res.status(404).json({ error: 'Team not found' });
 
-    await sql`
-      INSERT INTO team_members (team_id, user_id)
-      VALUES (${teamId}, ${playerId})
-      ON CONFLICT (team_id, user_id) DO NOTHING
-    `;
+    await TeamMember.findOneAndUpdate(
+      { teamId: team.id, userId: playerId },
+      { teamId: team.id, userId: playerId },
+      { upsert: true, new: true }
+    );
+
     res.json({ success: true });
   } catch (error) {
     console.error('Error adding player:', error);
@@ -473,14 +405,11 @@ app.post('/api/teams/remove-player', ClerkExpressRequireAuth(), async (req, res)
     const managerId = req.auth.userId;
     const { playerId } = req.body;
 
-    const teams = await sql`SELECT id FROM teams WHERE manager_id = ${managerId}`;
-    if (teams.length === 0) return res.status(404).json({ error: 'Team not found' });
-    const teamId = teams[0].id;
+    const team = await Team.findOne({ managerId });
+    if (!team) return res.status(404).json({ error: 'Team not found' });
 
-    await sql`
-      DELETE FROM team_members
-      WHERE team_id = ${teamId} AND user_id = ${playerId}
-    `;
+    await TeamMember.deleteOne({ teamId: team.id, userId: playerId });
+
     res.json({ success: true });
   } catch (error) {
     console.error('Error removing player:', error);
@@ -494,16 +423,10 @@ app.post('/api/teams/remove-player', ClerkExpressRequireAuth(), async (req, res)
 app.get('/api/matches', ClerkExpressRequireAuth(), async (req, res) => {
   try {
     const managerId = req.auth.userId;
-    const teams = await sql`SELECT id FROM teams WHERE manager_id = ${managerId}`;
-    if (teams.length === 0) return res.json([]);
-    const teamId = teams[0].id;
+    const team = await Team.findOne({ managerId });
+    if (!team) return res.json([]);
 
-    const matchesList = await sql`
-      SELECT id, opponent, result, date, score
-      FROM matches
-      WHERE team_id = ${teamId}
-      ORDER BY date DESC
-    `;
+    const matchesList = await Match.find({ teamId: team.id }).sort({ date: -1 });
     res.json(matchesList);
   } catch (error) {
     console.error('Error fetching matches:', error);
@@ -517,15 +440,19 @@ app.post('/api/matches', ClerkExpressRequireAuth(), async (req, res) => {
     const managerId = req.auth.userId;
     const { opponent, result, date, score } = req.body;
 
-    const teams = await sql`SELECT id FROM teams WHERE manager_id = ${managerId}`;
-    if (teams.length === 0) return res.status(404).json({ error: 'Team not found' });
-    const teamId = teams[0].id;
+    const team = await Team.findOne({ managerId });
+    if (!team) return res.status(404).json({ error: 'Team not found' });
     const matchId = 'm_' + Date.now();
 
-    await sql`
-      INSERT INTO matches (id, team_id, opponent, result, date, score)
-      VALUES (${matchId}, ${teamId}, ${opponent}, ${result}, ${date || new Date().toISOString()}, ${score || null})
-    `;
+    await Match.create({
+      id: matchId,
+      teamId: team.id,
+      opponent,
+      result,
+      date: date || new Date(),
+      score: score || null
+    });
+
     res.json({ success: true, matchId });
   } catch (error) {
     console.error('Error creating match:', error);
@@ -538,7 +465,6 @@ app.post('/api/matches/events', ClerkExpressRequireAuth(), async (req, res) => {
   try {
     const { matchId, playerId, eventType, minute, quantity } = req.body;
 
-    // Basic validation
     if (!['goal', 'assist', 'save'].includes(eventType)) {
       return res.status(400).json({ error: 'Invalid event type' });
     }
@@ -546,13 +472,15 @@ app.post('/api/matches/events', ClerkExpressRequireAuth(), async (req, res) => {
     const qty = quantity ? parseInt(quantity) : 1;
     let baseTime = Date.now();
 
-    // Loop to insert multiple events (e.g. 3 goals)
     for (let i = 0; i < qty; i++) {
-        const eventId = 'ev_' + (baseTime + i) + Math.floor(Math.random() * 1000);
-        await sql`
-          INSERT INTO match_events (id, match_id, player_id, event_type, minute)
-          VALUES (${eventId}, ${matchId}, ${playerId}, ${eventType}, ${minute || null})
-        `;
+      const eventId = 'ev_' + (baseTime + i) + Math.floor(Math.random() * 1000);
+      await MatchEvent.create({
+        id: eventId,
+        matchId,
+        playerId,
+        eventType,
+        minute: minute || null
+      });
     }
 
     res.json({ success: true });
@@ -565,11 +493,9 @@ app.post('/api/matches/events', ClerkExpressRequireAuth(), async (req, res) => {
 // GET Fetch Player Dynamic Stats
 app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
   try {
-    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const userId = req.auth.userId;
-    const userResult = await sql`SELECT id, first_name as "firstName" FROM users WHERE id = ${userId}`;
-    if (userResult.length === 0) {
-      // Default stats for new user before profile/stats creation
+    const user = await User.findById(userId);
+    if (!user) {
       return res.json({
         teamName: null,
         matchesPlayed: 0,
@@ -582,28 +508,19 @@ app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
     }
 
     // Identify which team the player belongs to (if any)
-    const teamResult = await sql`
-      SELECT t.id, t.name as "teamName"
-      FROM team_members tm
-      JOIN teams t ON tm.team_id = t.id
-      WHERE tm.user_id = ${userId}
-      LIMIT 1
-    `;
-    const team = teamResult.length > 0 ? teamResult[0] : null;
+    const teamMember = await TeamMember.findOne({ userId });
+    let team = null;
+    if (teamMember) {
+      team = await Team.findOne({ id: teamMember.teamId });
+    }
 
-    // Calculate aggregated stats using match_events
-    const eventStats = await sql`
-      SELECT event_type, COUNT(*) as count
-      FROM match_events
-      WHERE player_id = ${userId}
-      GROUP BY event_type
-    `;
-
+    // Aggregated stats using MatchEvent
+    const matchEvents = await MatchEvent.find({ playerId: userId });
     let goals = 0, assists = 0, saves = 0;
-    eventStats.forEach(stat => {
-      if (stat.event_type === 'goal') goals = parseInt(stat.count);
-      if (stat.event_type === 'assist') assists = parseInt(stat.count);
-      if (stat.event_type === 'save') saves = parseInt(stat.count);
+    matchEvents.forEach(ev => {
+      if (ev.eventType === 'goal') goals++;
+      if (ev.eventType === 'assist') assists++;
+      if (ev.eventType === 'save') saves++;
     });
 
     let matchesPlayed = 0;
@@ -611,24 +528,16 @@ app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
     let winRate = 0;
 
     if (team) {
-      const matchStats = await sql`
-        SELECT result, COUNT(*) as count
-        FROM matches
-        WHERE team_id = ${team.id}
-        GROUP BY result
-      `;
-      matchStats.forEach(stat => {
-        const c = parseInt(stat.count);
-        matchesPlayed += c;
-        if (stat.result === 'win') wins += c;
-      });
+      const matches = await Match.find({ teamId: team.id });
+      matchesPlayed = matches.length;
+      wins = matches.filter(m => m.result === 'win').length;
       if (matchesPlayed > 0) {
         winRate = Math.round((wins / matchesPlayed) * 100);
       }
     }
 
     res.json({
-      teamName: team ? team.teamName : null,
+      teamName: team ? team.name : null,
       matchesPlayed,
       goals,
       assists,
@@ -643,7 +552,7 @@ app.get('/api/stats/player', ClerkExpressRequireAuth(), async (req, res) => {
   }
 });
 
-// Global Error Handler for Clerk
+// Global Error Handler for Clerk & internal errors
 app.use((err, req, res, next) => {
   console.error(err.stack);
   if (err.message === 'Unauthenticated') {
@@ -660,4 +569,3 @@ if (require.main === module) {
 }
 
 module.exports = app;
-
