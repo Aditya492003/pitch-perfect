@@ -1,0 +1,7 @@
+node_modules/
+.env
+uploads/
+*.log
+out.json
+out.txt
+out-query.json
