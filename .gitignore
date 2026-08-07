@@ -14,10 +14,10 @@ dist-ssr
 
 # Environment variables - NEVER commit these
 .env
-.env.local
-.env.production
-.env.production.local
-backend/.env
+.env.*
+*.env
+*.env.*
+
 
 # Editor directories and files
 .vscode/*
