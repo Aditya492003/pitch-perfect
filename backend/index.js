@@ -42,7 +42,120 @@ app.use(express.json());
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Initialize Neon DB connection
-const sql = neon(process.env.DATABASE_URL);
+const sql = process.env.DATABASE_URL ? neon(process.env.DATABASE_URL) : null;
+
+// Database Auto-Migration Helper
+let isDbInitialized = false;
+let dbInitPromise = null;
+
+async function ensureDbInitialized() {
+  if (isDbInitialized || !sql) return;
+  if (dbInitPromise) return dbInitPromise;
+
+  dbInitPromise = (async () => {
+    try {
+      console.log('Ensuring database schema exists...');
+      await sql`
+        CREATE TABLE IF NOT EXISTS users (
+          id VARCHAR(255) PRIMARY KEY,
+          email VARCHAR(255) NOT NULL,
+          first_name VARCHAR(255),
+          last_name VARCHAR(255),
+          role VARCHAR(50) NOT NULL DEFAULT 'player',
+          avatar TEXT,
+          position VARCHAR(50),
+          bio TEXT,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS venues (
+          id VARCHAR(255) PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          location VARCHAR(255) NOT NULL,
+          sports TEXT[] NOT NULL DEFAULT '{}',
+          price_per_hour INTEGER NOT NULL DEFAULT 0,
+          rating NUMERIC(3,2) DEFAULT 0,
+          image TEXT DEFAULT '',
+          owner_id VARCHAR(255) REFERENCES users(id),
+          amenities TEXT[] DEFAULT '{}',
+          description TEXT DEFAULT '',
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS bookings (
+          id VARCHAR(255) PRIMARY KEY,
+          turf_id VARCHAR(255) REFERENCES venues(id),
+          user_id VARCHAR(255) REFERENCES users(id),
+          date VARCHAR(50) NOT NULL,
+          time_slot VARCHAR(50) NOT NULL,
+          status VARCHAR(50) DEFAULT 'confirmed',
+          price INTEGER NOT NULL DEFAULT 0,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS teams (
+          id VARCHAR(255) PRIMARY KEY,
+          name VARCHAR(255) NOT NULL,
+          manager_id VARCHAR(255) REFERENCES users(id),
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS team_members (
+          team_id VARCHAR(255) REFERENCES teams(id),
+          user_id VARCHAR(255) REFERENCES users(id),
+          joined_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY (team_id, user_id)
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS matches (
+          id VARCHAR(255) PRIMARY KEY,
+          team_id VARCHAR(255) REFERENCES teams(id),
+          opponent VARCHAR(255) NOT NULL,
+          result VARCHAR(50),
+          date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS match_events (
+          id VARCHAR(255) PRIMARY KEY,
+          match_id VARCHAR(255) REFERENCES matches(id),
+          player_id VARCHAR(255) REFERENCES users(id),
+          event_type VARCHAR(50) NOT NULL,
+          minute INTEGER,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `;
+
+      isDbInitialized = true;
+      console.log('Database schema verified/initialized successfully!');
+    } catch (err) {
+      console.error('Error auto-initializing database schema:', err);
+    } finally {
+      dbInitPromise = null;
+    }
+  })();
+
+  return dbInitPromise;
+}
+
+// Auto-initialize DB on requests
+app.use(async (req, res, next) => {
+  if (!isDbInitialized && sql) {
+    await ensureDbInitialized();
+  }
+  next();
+});
 
 // Public Route (No auth required)
 app.get('/api/public', (req, res) => {
@@ -55,12 +168,11 @@ app.post('/api/upload', ClerkExpressRequireAuth(), upload.single('image'), (req,
     if (!req.file) {
       return res.status(400).json({ error: 'No image file provided' });
     }
-    // Return the absolute public URL to the uploaded file
-    const imageUrl = `http://localhost:5000/uploads/${req.file.filename}`;
+    const imageUrl = `/uploads/${req.file.filename}`;
     res.json({ url: imageUrl });
   } catch (error) {
     console.error('Error uploading image:', error);
-    res.status(500).json({ error: 'Failed to upload image' });
+    res.status(500).json({ error: error.message || 'Failed to upload image' });
   }
 });
 
@@ -68,13 +180,14 @@ app.post('/api/upload', ClerkExpressRequireAuth(), upload.single('image'), (req,
 app.get('/api/protected', ClerkExpressRequireAuth(), (req, res) => {
   res.json({ 
     message: 'Hello from protected API!',
-    userId: req.auth.userId // The Clerk User ID
+    userId: req.auth.userId
   });
 });
 
 // Example DB Route: Get all venues
 app.get('/api/venues', async (req, res) => {
   try {
+    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const venues = await sql`SELECT 
       id, name, location, sports, price_per_hour as "pricePerHour", 
       rating, image, owner_id as "ownerId", amenities, description 
@@ -82,13 +195,14 @@ app.get('/api/venues', async (req, res) => {
     res.json(venues);
   } catch (error) {
     console.error('Error fetching venues:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: error.message || 'Internal server error' });
   }
 });
 
 // GET venues by owner
 app.get('/api/venues/owner', ClerkExpressRequireAuth(), async (req, res) => {
   try {
+    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const ownerId = req.auth.userId;
     console.log("Fetching venues for owner:", ownerId);
     
@@ -101,7 +215,7 @@ app.get('/api/venues/owner', ClerkExpressRequireAuth(), async (req, res) => {
     res.json(venues);
   } catch (error) {
     console.error('Error fetching owner venues:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: error.message || 'Internal server error' });
   }
 });
 
@@ -226,6 +340,7 @@ app.get('/api/bookings/player', ClerkExpressRequireAuth(), async (req, res) => {
 // GET Bookings for Owner
 app.get('/api/bookings/owner', ClerkExpressRequireAuth(), async (req, res) => {
   try {
+    if (!sql) return res.status(500).json({ error: 'DATABASE_URL is not configured in environment variables' });
     const ownerId = req.auth.userId;
     // Join bookings with venues to only get bookings for venues owned by this owner
     const bookings = await sql`
@@ -238,7 +353,7 @@ app.get('/api/bookings/owner', ClerkExpressRequireAuth(), async (req, res) => {
     res.json(bookings);
   } catch (error) {
     console.error('Error fetching owner bookings:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    res.status(500).json({ error: error.message || 'Internal server error' });
   }
 });
 
