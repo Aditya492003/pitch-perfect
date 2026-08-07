@@ -1,73 +1,98 @@
-# React + TypeScript + Vite
+# Pitch Perfect - Turf Booking Platform ⚽🏏
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Pitch Perfect is a modern web application designed for booking sports turfs, managing slots, and handling online payments seamlessly.
 
-Currently, two official plugins are available:
+## 🚀 Tech Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- **Frontend**: React, TypeScript, Vite, Tailwind CSS
+- **Backend**: Node.js, Express.js
+- **Database**: PostgreSQL (Neon Serverless DB)
+- **Authentication**: Clerk
+- **Payments**: Stripe Integration
 
-## React Compiler
+---
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 🛠️ Getting Started & Local Setup
 
-## Expanding the ESLint configuration
+Follow these steps to set up the project locally for development.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### 1. Prerequisites
+- Node.js (v18+ recommended)
+- npm or yarn
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 2. Clone the Repository
+```bash
+git clone https://github.com/Aditya492003/pitch-perfect.git
+cd pitch-perfect
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+### 3. Environment Variables Setup
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Create your environment configuration files based on the sample files provided:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+#### **Frontend Setup**
+Copy `.env.example` to `.env.local` in the project root directory:
+```bash
+cp .env.example .env.local
 ```
+Fill in your credentials in `.env.local`:
+```env
+VITE_CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key_here
+VITE_STRIPE_PUBLISHABLE_KEY=your_stripe_publishable_key_here
+```
+
+#### **Backend Setup**
+Copy `backend/.env.example` to `backend/.env`:
+```bash
+cp backend/.env.example backend/.env
+```
+Fill in your credentials in `backend/.env`:
+```env
+PORT=5000
+DATABASE_URL=postgresql://user:password@host/neondb?sslmode=require
+CLERK_SECRET_KEY=your_clerk_secret_key_here
+STRIPE_SECRET_KEY=your_stripe_secret_key_here
+```
+
+---
+
+## 💻 Running the Application
+
+### 1. Install Dependencies
+Install dependencies for both frontend and backend:
+
+```bash
+# Install frontend dependencies
+npm install
+
+# Install backend dependencies
+cd backend
+npm install
+cd ..
+```
+
+### 2. Start Development Servers
+
+#### **Start Backend Server**
+```bash
+cd backend
+npm run dev
+```
+
+#### **Start Frontend App**
+In a new terminal:
+```bash
+npm run dev
+```
+
+Open your browser at `http://localhost:5173` to view the app.
+
+---
+
+## 📄 Database Setup
+To initialize the database schema, run the SQL script located at `neon-schema.sql` on your PostgreSQL database (Neon DB console).
+
+---
+
+## 🤝 Contributing
+Feel free to open issues or submit pull requests to improve the platform!
