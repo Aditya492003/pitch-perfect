@@ -1,4 +1,4 @@
-import { useUser, useAuth } from '@clerk/clerk-react';
+import { useAuth } from '@clerk/clerk-react';
 import { Button } from '../../components/ui/Button';
 import { Users, Search, Plus, Trophy, Activity, Calendar } from 'lucide-react';
 import { useState, useEffect } from 'react';

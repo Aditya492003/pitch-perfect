@@ -35,7 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     }, [isSignedIn, clerkUser, isLoaded]);
 
-    const login = (email: string, role: UserRole) => {
+    const login = (_email: string, _role: UserRole) => {
         // This is now handled by Clerk's UI out of the box.
     };
 
